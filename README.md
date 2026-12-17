@@ -3,6 +3,8 @@
 面向 CSV 数据的端到端 **AI Agent 数据分析平台**：上传数据 → 自动画像 → 意图理解与复杂度路由 → 任务拆解 → 多工具计算 → 反思迭代 / 重规划 → 图表与可溯源结构化报告，支持 SSE 实时轨迹推送、人工审批（HITL）、多轮追问与三层记忆。
 
 > 纯 Python 自研 `AgentEngine` + `ComplexityRouter`（不依赖 LangChain / LangGraph / CrewAI / AutoGen），后端 FastAPI + AsyncIO，前端 React 18 + TypeScript + Vite + TailwindCSS，Docker Compose 一键启动，**`LLM_MODE=mock` 下 166 条测试 100% 离线通过**。
+>
+> 仓库地址：<https://github.com/daydayupliu666/data-analysis-agent>
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
@@ -181,12 +183,50 @@ data-analysis-agent/
 
 ## 6. 快速开始
 
+### 部署要求（Deployment Requirements）
+
+| 项目 | 要求 |
+| :--- | :--- |
+| 部署方式 | 推荐 **Docker Compose v2**（Docker Engine 24+ / Docker Desktop 4.x）；或本地 Conda / venv + Node |
+| 操作系统 | Windows 10/11、Linux、macOS。全链路跨平台兼容：不使用 `signal.SIGALRM`，路径统一 `pathlib.Path`，文本显式 UTF-8，Matplotlib 中文字体回退 |
+| 运行时 | Docker 方式无需本机 Python / Node；本地方式需 **Python 3.11+** 与 **Node.js 20+**（npm 10+） |
+| 硬件（最低） | 2 核 CPU / 4 GB 内存 / 2 GB 可用磁盘；建议 4 核 8 GB（ChromaDB 向量检索与 Matplotlib 绘图占用额外内存） |
+| 端口 | 前端 `3000`（Nginx 映射 `80`）、后端 `8000`；本地 Vite 开发端口 `5173`。冲突时修改 `docker-compose.yml` 端口映射或本地 `BACKEND_PORT` |
+| 健康检查 | `GET http://localhost:8000/api/health`；Compose 中 backend 通过健康检查（`start_period 40s`）后才启动 frontend |
+| 外部网络 | `LLM_MODE=mock` 完全离线（无需外网、无需 API Key）；`LLM_MODE=openai` 需可访问 `LLM_BASE_URL`（默认阿里百炼 DashScope 兼容接口）；首次 `docker compose up --build` 需拉取 `python:3.11-slim`、`node:20-alpine`、`nginx:1.27-alpine` 基础镜像（受限网络请配置 Docker 镜像加速器） |
+| 数据持久化 | Compose 命名卷 `agent_data` → `/app/data`（SQLite、上传/导出）、`agent_artifacts` → `/app/artifacts`（图表 PNG）、`agent_chroma` → `/app/chroma_data`（向量库）；`docker compose down` 不丢数据，`docker compose down -v` 会清空；本地运行时对应 `data/`、`artifacts/`、`chroma_data/`（启动自动 `mkdir`） |
+| 中文字体 | 后端镜像已内置 `fonts-noto-cjk` + `fonts-wqy-zenhei`；本地 Windows 使用 SimHei / Microsoft YaHei，Linux 本地运行请安装中文字体（Matplotlib 已配置回退列表，避免中文变方块） |
+| 密钥与配置 | 仓库仅包含 `.env.example`；复制为 `.env` 后填写（`.env` 已被 `.gitignore` / `.dockerignore` 隔离，**切勿提交密钥**）。不创建 `.env` 时默认 `LLM_MODE=mock` 可直接启动 |
+| 生产部署建议 | 在 Nginx / 网关层补充 HTTPS、访问鉴权与请求限流；上传上限由 `MAX_UPLOAD_MB`（默认 20）控制；`.env` 权限设为仅部署账号可读；`/api/artifacts` 仅放行 `artifacts/` 白名单内图片 |
+
+常用环境变量（完整清单与默认值见 `.env.example`）：
+
+| 变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `LLM_MODE` | `mock` | `mock` 离线确定性桩模型；`openai` 对接 OpenAI 兼容真实模型 |
+| `LLM_API_KEY` | `your_dashscope_api_key_here` | DashScope / OpenAI 兼容 API Key，仅写入本地 `.env` |
+| `LLM_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容接口地址 |
+| `LLM_MODEL` | `qwen-max` | 默认大模型 |
+| `LLM_TEMPERATURE` | `0.1` | 采样温度 |
+| `REACT_MAX_STEPS` / `PLAN_MAX_STEPS` | `4` / `8` | ReAct / Plan-and-Execute 最大推理步数 |
+| `SHORT_TERM_WINDOW` / `COMPRESSION_TOKEN_THRESHOLD` | `6` / `3000` | 短期记忆窗口与摘要压缩阈值（Token） |
+| `TOOL_TIMEOUT_SEC` / `HITL_TIMEOUT_SEC` | `15` / `180` | 工具执行超时 / 人工审批超时（秒） |
+| `MAX_UPLOAD_MB` | `20` | 单次 CSV 上传大小上限（MB） |
+| `CHROMA_ENABLED` | `true` | 是否启用 ChromaDB 长期记忆（异常自动降级 SQLite 副本并标记 `chroma_degraded=true`） |
+| `BACKEND_HOST` / `BACKEND_PORT` | `0.0.0.0` / `8000` | 本地后端监听地址与端口 |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000` | 允许的前端跨域来源（逗号分隔） |
+| `DATA_DIR` / `UPLOAD_DIR` / `ARTIFACTS_DIR` / `SQLITE_DB_PATH` / `CHROMA_PERSIST_DIR` | `./data`、`./data/uploads`、`./artifacts/charts`、`./data/agent_platform.db`、`./chroma_data` | 运行时目录与数据库路径（相对项目根目录解析，启动时自动创建） |
+
 ### 方式 A：Docker Compose 一键启动（推荐）
 
 前置：Docker Desktop（含 Compose v2）。**无需创建 `.env` 也可直接启动**（默认 `LLM_MODE=mock`，全链路离线可用）。
 
 ```bash
-# 在项目根目录
+# 获取代码
+git clone https://github.com/daydayupliu666/data-analysis-agent.git
+cd data-analysis-agent
+
+# 构建并后台启动（首次构建约 3~8 分钟，取决于网络与机器）
 docker compose up --build -d
 
 # 查看容器健康状态（backend healthy 后 frontend 才启动）
@@ -281,19 +321,19 @@ Git Bash / Linux / macOS 下对应命令见 `CLAUDE.md §7`。
 
 | 消融配置 | 说明 | 任务成功率 | 工具准确率 | 平均步数 | 平均 Token/任务 | 总成本(元) | 平均时延(ms) | 轨迹质量 | 压缩触发 | 节省 Token |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `dual_mode` | 双模式路由（完整工具描述，开启压缩） | 100.0% | 100.0% | 3.29 | 11,152.0 | 5.8949 | 443.1 | 5.00 | 0 | 0 |
-| `fixed_react` | 固定 ReAct（关闭 Plan-and-Execute） | 100.0% | 100.0% | 2.46 | 8,525.4 | 4.5803 | 426.2 | 4.58 | 0 | 0 |
-| `full_tool_desc` | 完整工具描述 | 100.0% | 100.0% | 3.29 | 11,152.0 | 5.8949 | 444.8 | 5.00 | 0 | 0 |
-| `basic_tool_desc` | 精简工具描述 | 100.0% | 100.0% | 3.29 | 3,327.7 | 2.1392 | 443.1 | 5.00 | 0 | 0 |
-| `with_compression` | 共享会话 + 开启短期记忆压缩* | 100.0% | 100.0% | 3.29 | 12,837.2 | 6.7867 | 639.7 | 5.00 | 16 | 2,266 |
-| `no_compression` | 共享会话 + 关闭短期记忆压缩* | 100.0% | 100.0% | 3.29 | 13,494.4 | 7.0192 | 610.1 | 5.00 | 0 | 0 |
+| `dual_mode` | 双模式路由（完整工具描述，开启压缩） | 100.0% | 100.0% | 3.29 | 16,321.3 | 8.3761 | 154.6 | 5.00 | 0 | 0 |
+| `fixed_react` | 固定 ReAct（关闭 Plan-and-Execute） | 100.0% | 100.0% | 2.46 | 12,637.7 | 6.5542 | 171.5 | 4.58 | 0 | 0 |
+| `full_tool_desc` | 完整工具描述 | 100.0% | 100.0% | 3.29 | 16,321.3 | 8.3761 | 176.6 | 5.00 | 0 | 0 |
+| `basic_tool_desc` | 精简工具描述 | 100.0% | 100.0% | 3.29 | 8,497.1 | 4.6205 | 182.7 | 5.00 | 0 | 0 |
+| `with_compression` | 共享会话 + 开启短期记忆压缩* | 100.0% | 100.0% | 3.29 | 18,006.6 | 9.2679 | 253.1 | 5.00 | 16 | 2,266 |
+| `no_compression` | 共享会话 + 关闭短期记忆压缩* | 100.0% | 100.0% | 3.29 | 18,663.9 | 9.5006 | 247.4 | 5.00 | 0 | 0 |
 
-\* 为在 mock 模式精简报告摘要下稳定触发压缩，压缩消融两组将 `COMPRESSION_TOKEN_THRESHOLD` 设为 400（生产默认 3000）；其余配置一致。完整分级报告与自动结论见 `eval/results/ablation_summary.md`（每次运行重新生成，CSV / JSON 明细不入库）。
+\* 为在 mock 模式精简报告摘要下稳定触发压缩，压缩消融两组将 `COMPRESSION_TOKEN_THRESHOLD` 设为 400（生产默认 3000）；其余配置一致。完整分级报告与自动结论见 `eval/results/ablation_summary.md`（每次运行重新生成，CSV / JSON 明细不入库）。时延受机器负载影响会有波动。
 
 **消融观察（离线流水线验证）**：
 - 双模式 vs 固定 ReAct：mock 桩对多维任务在 Plan-and-Execute 下按计划产出 2 步工具调用与更完整报告，轨迹质量 5.00 vs 4.58；ReAct 步数更少（2.46 vs 3.29）。
-- 完整 vs 精简工具描述：mock 桩仅读取工具名与一句话描述，两者成功率一致，Token 差异体现 Schema 描述体积（3,327.7 vs 11,152.0）。
-- 开 vs 关压缩：共享会话 24 轮累积上下文，开启压缩触发 16 次、节省 2,266 Token，平均 Token/任务由 13,494.4 降至 12,837.2，成功率保持 100%。
+- 完整 vs 精简工具描述：mock 桩仅读取工具名与一句话描述，两者成功率一致，Token 差异体现 Schema 描述体积（8,497.1 vs 16,321.3）。
+- 开 vs 关压缩：共享会话 24 轮累积上下文，开启压缩触发 16 次、节省 2,266 Token，平均 Token/任务由 18,663.9 降至 18,006.6，成功率保持 100%。
 
 ### 7.4 真实 Qwen-Max 评测结果
 
@@ -306,7 +346,7 @@ python eval/run_eval.py --llm-mode openai --ablation all
 ### 7.5 复现命令
 
 ```powershell
-# 全量离线 Mock 评测（6 组消融，约 70s）
+# 全量离线 Mock 评测（6 组消融，约 30s）
 python eval/run_eval.py --llm-mode mock --ablation all
 
 # 单组消融 / 指定 Judge
