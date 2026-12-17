@@ -286,6 +286,8 @@ class PlanAndExecuteExecutor:
             columns=ctx.columns,
             history=ctx.working.observations,
             tools_text=engine.tools_text(ctx),
+            max_steps=ctx.step_limit,
+            steps_used=ctx.working.step_count,
         )
         response = await engine.call_llm(
             ctx,

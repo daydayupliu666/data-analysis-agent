@@ -1167,7 +1167,11 @@ async def _run_ablation(
     )
     csv_path = out_dir / f"eval_{ablation}_{llm_mode}.csv"
     _write_csv(csv_path, records)
-    agg["csv_path"] = str(csv_path.relative_to(ROOT)).replace("\\", "/")
+    try:
+        agg["csv_path"] = csv_path.relative_to(ROOT).as_posix()
+    except ValueError:
+        # out_dir 位于项目根目录之外（例如临时目录）时回退为绝对路径，避免 relative_to 抛异常
+        agg["csv_path"] = str(csv_path)
     print(
         f"[eval] 消融 {ablation} 完成：成功率 {agg['task_success_count']}/{agg['task_count']}"
         f" ({agg['task_success_rate'] * 100:.1f}%) | 工具准确率 {agg['tool_call_accuracy'] * 100:.1f}%"

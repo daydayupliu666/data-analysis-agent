@@ -689,8 +689,8 @@ class AgentEngine:
                 and all(isinstance(c, str) for c in cols)
             ):
                 out["row_count"] = out.get("row_count", len(rows))
-                out["rows"] = rows[:5]
-                out["rows_truncated"] = len(rows) > 5
+                out["rows"] = rows[:40]
+                out["rows_truncated"] = len(rows) > 40
             return out
         if isinstance(data, (list, str, int, float, bool, type(None))):
             return data
@@ -707,7 +707,7 @@ class AgentEngine:
                         "type": "table",
                         "title": ev.get("title"),
                         "columns": ev.get("columns"),
-                        "rows": (ev.get("rows") or [])[:20],
+                        "rows": (ev.get("rows") or [])[:30],
                         "row_count": ev.get("row_count"),
                         "source_tool": ev.get("source_tool"),
                         "summary": ev.get("summary"),
@@ -874,6 +874,18 @@ class AgentEngine:
             parts.append(
                 f"图表《{c.get('title')}》已生成：{c.get('image_url')}（证据 {c.get('evidence_id')}）"
             )
+        # 成功执行但未产生表格/图表证据的工具（如已获批的 data_export、decimal_calculator、csv_profiler）
+        seen_summaries: set[str] = set()
+        for o in observations:
+            if not o.get("ok") or o.get("evidence_id"):
+                continue
+            summary = str(o.get("summary") or "").strip()
+            if not summary or summary in seen_summaries:
+                continue
+            seen_summaries.add(summary)
+            parts.append(f"{o.get('tool')}：{summary}")
+            if len(seen_summaries) >= 3:
+                break
         if parts:
             return ("基于本地计算证据的分析结果：\n" + "\n".join(parts))[:1400]
 
