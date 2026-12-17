@@ -337,7 +337,36 @@ Git Bash / Linux / macOS 下对应命令见 `CLAUDE.md §7`。
 
 ### 7.4 真实 Qwen-Max 评测结果
 
-> **待补充（真实数据，绝不伪造）**：在 `.env` 配置真实 DashScope API Key 并切换 `LLM_MODE=openai` 后执行下方命令，将 `eval/results/ablation_summary.md` 的真实输出替换到此处。
+> 以下为 2026-12-17 使用真实大模型（阿里百炼 `qwen-max`，OpenAI 兼容协议，`LLM_MODE=openai`，`--judge llm` LLM-as-Judge 评分，Judge 自身 Token 不计入单任务 Token）运行 `python eval/run_eval.py --llm-mode openai --ablation all` 的真实输出，6 组消融共耗时 3,440.6s（约 57 分钟），6 组总成本约 67.34 元。完整自动汇总见 `eval/results/ablation_summary_openai.md`；逐用例 CSV / JSON 缓存含评测明细不入库。大模型输出存在随机性，重复运行时个别用例结果可能有波动。
+
+| 消融配置 | 说明 | 任务成功率 | 工具准确率 | 平均步数 | 平均 Token/任务 | 总成本(元) | 平均时延(ms) | 轨迹质量 | 压缩触发 | 节省 Token |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dual_mode` | 双模式路由（完整工具描述，开启压缩） | 95.8% (23/24) | 50.0% | 3.13 | 23,279.6 | 11.8777 | 21,721.7 | 4.42 | 0 | 0 |
+| `fixed_react` | 固定 ReAct（关闭 Plan-and-Execute） | 87.5% (21/24) | 50.0% | 2.57 | 18,520.5 | 9.4920 | 17,995.2 | 4.21 | 0 | 0 |
+| `full_tool_desc` | 完整工具描述 | 100.0% (24/24) | 50.0% | 3.46 | 24,521.1 | 12.5283 | 23,326.5 | 4.46 | 0 | 0 |
+| `basic_tool_desc` | 精简工具描述 | 91.7% (22/24) | 40.0% | 3.64 | 15,552.8 | 8.2316 | 24,330.6 | 4.17 | 0 | 0 |
+| `with_compression` | 共享会话 + 开启短期记忆压缩* | 91.7% (22/24) | 55.0% | 2.95 | 24,628.6 | 12.6406 | 24,667.2 | 4.50 | 12 | 1,096 |
+| `no_compression` | 共享会话 + 关闭短期记忆压缩* | 95.8% (23/24) | 54.0% | 3.04 | 24,784.0 | 12.5693 | 21,484.2 | 4.42 | 0 | 0 |
+
+\* 压缩消融两组将 `COMPRESSION_TOKEN_THRESHOLD` 设为 400（生产默认 3000），使 24 轮共享会话中能稳定触发压缩；其余配置一致。
+
+**分类别任务成功率（真实 Qwen-Max）**：
+
+| 任务类别 | 用例数 | `dual_mode` | `fixed_react` | `full_tool_desc` | `basic_tool_desc` | `with_compression` | `no_compression` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `simple_stat` | 8 | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| `multi_dim` | 6 | 100.0% | 83.3% | 100.0% | 100.0% | 100.0% | 100.0% |
+| `trend_compare` | 4 | 75.0% | 75.0% | 100.0% | 75.0% | 50.0% | 75.0% |
+| `security_guard` | 4 | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| `edge_case` | 2 | 100.0% | 50.0% | 100.0% | 50.0% | 100.0% | 100.0% |
+
+**真实评测观察（如实记录，含未通过用例）**：
+
+- **双模式 vs 固定 ReAct**：`dual_mode` 任务成功率 95.8% vs `fixed_react` 87.5%（+8.3 个百分点）。`fixed_react` 失败 3 例：M12（分层客单价数值缺失）、T15（异常波动）、E23（缺失值分析未产出证据表格）；`dual_mode` 仅失败 T15（未能命中异常周/异常日关键词）。`fixed_react` 的平均步数（2.57 vs 3.13）与 Token（18,520.5 vs 23,279.6）更低，但多维分层的 Plan-and-Execute 计划与再规划对 M12 这类复杂任务是有效的。
+- **完整 vs 精简工具描述**：`full_tool_desc` 24/24（100%），`basic_tool_desc` 22/24（失败 T15、E23），工具调用准确率 40.0% vs 50.0%，平均 Token 15,552.8 vs 24,521.1。完整描述（`When-to-use` / `When-not-to-use` / `risk_level`）在真实模型上换来更高的成功率，代价是约 58% 的额外 Token。
+- **开 vs 关短期记忆压缩**：共享 24 轮会话下，`with_compression` 触发压缩 12 次、节省 1,096 Token，平均 Token/任务由 24,784.0 降至 24,628.6（约 -0.6%），但成功率 91.7% vs 95.8%（失败 T15、T16；`no_compression` 仅失败 T16）。在 400 Token 的极限阈值下压缩收益有限、且对推理质量存在扰动；生产默认阈值 3000 的收益需在更长会话中进一步评估。
+- **关于工具调用准确率（40%–55%）**：该指标按期望工具槽位做二分图最大匹配，且要求无 `validation_error`。真实模型常以 `sql_query` 完成本期望 `pandas_stats` 的统计（结果正确，如 M09/M10/M11/M14），并附加 `decimal_calculator` 验算或探索性重试；这些“等效但未匹配期望槽位”的调用都会拉低该指标，因此应结合任务成功率与数值 Ground-Truth 核验一起解读。
+- **随机性说明**：`dual_mode` 与 `full_tool_desc` 配置等价，但前者 23/24、后者 24/24（差异用例为 T15），且 95.8% 的 `dual_mode` 与 `no_compression` 也以 T15/T16 为边界用例，体现真实 LLM 采样的波动；T15（2026-09 抖音直播异常波动定位）仍是当前提示词与工具链下最不稳定的用例。
 
 ```bash
 python eval/run_eval.py --llm-mode openai --ablation all
@@ -437,7 +466,7 @@ cd frontend && npm run build    # tsc && vite build
 
 ## 12. 路线图
 
-- [ ] 配置真实 DashScope API Key 后运行 `--llm-mode openai --ablation all`，补充真实 Qwen-Max 评测结果与 LLM-as-Judge 评分。
+- [x] 配置真实 DashScope API Key 后运行 `--llm-mode openai --ablation all`，补充真实 Qwen-Max 评测结果与 LLM-as-Judge 评分。
 - [ ] 补充 3 张真实运行截图至 `docs/images/`。
 - [ ] 扩展更多数据源（Excel / Parquet）与图表类型。
 - [x] 纯 Python 双模式 Agent 编排、纵深护栏、三层记忆、SSE 前端工作台、24 条评测 + 6 组消融、Docker Compose 一键部署。
