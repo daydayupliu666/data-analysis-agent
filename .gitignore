@@ -26,6 +26,7 @@ chroma_data/
 
 # 评测输出（保留目录占位，不提交批量产物时可放开）
 eval/results/*.csv
+eval/results/*.json
 
 # 前端
 node_modules/

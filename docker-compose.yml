@@ -1,0 +1,76 @@
+# 智能数据分析助手 — Docker Compose 一键启动
+# 用法：
+#   docker compose up --build -d      # 构建并后台启动
+#   docker compose ps                 # 查看健康状态
+#   docker compose logs -f backend    # 查看后端日志
+#   docker compose down               # 停止并移除容器（保留命名卷数据）
+#
+# 未创建 .env 也可直接启动：默认 LLM_MODE=mock（离线确定性桩模型，功能全链路可用）。
+# 接入真实 Qwen-Max：在项目根目录 .env 中设置 LLM_MODE=openai 与 LLM_API_KEY=... 后重新 up。
+
+name: data-analysis-agent
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: data-analysis-agent-backend:latest
+    container_name: data-analysis-agent-backend
+    restart: unless-stopped
+    environment:
+      LLM_MODE: ${LLM_MODE:-mock}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen-max}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.1}
+      DATA_DIR: /app/data
+      UPLOAD_DIR: /app/data/uploads
+      ARTIFACTS_DIR: /app/artifacts/charts
+      SQLITE_DB_PATH: /app/data/agent_platform.db
+      CHROMA_PERSIST_DIR: /app/chroma_data
+      CHROMA_ENABLED: ${CHROMA_ENABLED:-true}
+      REACT_MAX_STEPS: ${REACT_MAX_STEPS:-4}
+      PLAN_MAX_STEPS: ${PLAN_MAX_STEPS:-8}
+      SHORT_TERM_WINDOW: ${SHORT_TERM_WINDOW:-6}
+      COMPRESSION_TOKEN_THRESHOLD: ${COMPRESSION_TOKEN_THRESHOLD:-3000}
+      TOOL_TIMEOUT_SEC: ${TOOL_TIMEOUT_SEC:-15}
+      HITL_TIMEOUT_SEC: ${HITL_TIMEOUT_SEC:-180}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+    ports:
+      - "8000:8000"
+    volumes:
+      - agent_data:/app/data
+      - agent_artifacts:/app/artifacts
+      - agent_chroma:/app/chroma_data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: data-analysis-agent-frontend:latest
+    container_name: data-analysis-agent-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  agent_data:
+  agent_artifacts:
+  agent_chroma:

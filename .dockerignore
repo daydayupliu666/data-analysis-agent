@@ -1,0 +1,28 @@
+# 构建上下文瘦身与敏感信息隔离（后端镜像构建上下文为仓库根目录）
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+README.md
+CLAUDE.md
+00_QUICKSTART_FOR_CLAUDE_CODE.md
+docs/
+eval/
+docker-compose.yml
+frontend/
+*.log
+
+# Python 缓存与测试
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+backend/tests/
+
+# 运行时数据（不把本机数据库/图表/向量库打进镜像）
+data/uploads/
+data/exports/
+data/*.db
+data/*.db-*
+artifacts/
+chroma_data/
