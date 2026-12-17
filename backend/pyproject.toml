@@ -1,0 +1,12 @@
+[project]
+name = "data-analysis-agent-backend"
+version = "0.1.0"
+description = "AI Agent 智能任务编排平台（智能数据分析助手）后端"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-ra"

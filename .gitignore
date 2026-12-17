@@ -1,0 +1,40 @@
+# 环境与密钥
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.conda/
+
+# 运行时数据
+data/uploads/
+data/exports/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+artifacts/*
+chroma_data/
+!artifacts/.gitkeep
+!data/.gitkeep
+
+# 评测输出（保留目录占位，不提交批量产物时可放开）
+eval/results/*.csv
+
+# 前端
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

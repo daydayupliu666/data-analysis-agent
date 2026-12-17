@@ -1,0 +1,18 @@
+# 智能数据分析助手 — 后端依赖清单（Python 3.11+）
+# 版本区间与 docs/02_ARCHITECTURE_AND_CONTRACTS.md 锁定技术栈严格对齐
+
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+pydantic>=2.7.0,<3.0.0
+pydantic-settings>=2.3.0
+python-dotenv>=1.0.1
+openai>=1.40.0
+pandas>=2.2.0
+numpy>=1.26.0,<2.1.0
+matplotlib>=3.8.0
+chardet>=5.2.0
+chromadb>=0.5.0
+httpx>=0.27.0
+pytest>=8.2.0
+pytest-asyncio>=0.23.0
