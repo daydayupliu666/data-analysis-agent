@@ -2,7 +2,7 @@
 
 ## 1. LLM 客户端抽象与双模式运行
 
-为同时满足“全新空目录零 API 费用开发测试”与“真实 Qwen-Max 演示/评测”，`backend/app/llm/client.py` 必须提供统一抽象接口 `BaseLLMClient`：
+为同时满足”离线无 API 费用开发测试”与”真实 Qwen-Max 演示/评测”的需求，`backend/app/llm/client.py` 提供统一抽象接口 `BaseLLMClient`：
 
 ### 1.1 真实模型模式 (`LLM_MODE=openai`)
 - 基于官方 `openai.AsyncOpenAI` 客户端，读取 `.env` 环境变量：

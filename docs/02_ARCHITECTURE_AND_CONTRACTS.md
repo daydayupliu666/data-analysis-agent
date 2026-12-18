@@ -30,7 +30,7 @@ flowchart TB
 
 ## 2. 全新环境配置模板（`.env.example` 与依赖基线）
 
-在 Milestone 0 从零创建仓库时，请直接按以下模板生成 `.env.example`（并复制一份为本地 `.env`，开发初期默认 `LLM_MODE=mock`，联调真实模型时切换为 `openai`）：
+请按以下模板创建 `.env.example`（并复制一份为本地 `.env`，开发初期默认 `LLM_MODE=mock`，联调真实模型时切换为 `openai`）：
 
 ```env
 # LLM 接入模式：mock（离线单测/开发）或 openai（真实 Qwen-Max / OpenAI 兼容接口）

@@ -33,6 +33,10 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 
+# Claude Code 本地配置文件（仅本地使用，不入库）
+CLAUDE.md
+00_QUICKSTART_FOR_CLAUDE_CODE.md
+
 # 编辑器与系统
 .vscode/
 .idea/

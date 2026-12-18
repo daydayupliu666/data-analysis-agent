@@ -145,7 +145,7 @@ flowchart LR
 
 ```text
 data-analysis-agent/
-├── CLAUDE.md / README.md / docker-compose.yml / .env.example / .dockerignore
+├── ARCHITECTURE.md / README.md / docker-compose.yml / .env.example / .dockerignore
 ├── docs/                         # PRD、架构契约、评测设计、实施计划
 │   └── images/                   # README 截图目录（见 §10 截图占位）
 ├── backend/
@@ -274,7 +274,7 @@ npm install
 npm run dev
 ```
 
-Git Bash / Linux / macOS 下对应命令见 `CLAUDE.md §7`。
+Git Bash / Linux / macOS 下对应命令见 `ARCHITECTURE.md §12`。
 
 ### 接入真实大模型（阿里百炼 Qwen-Max）
 

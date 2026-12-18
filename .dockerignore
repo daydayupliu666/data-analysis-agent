@@ -5,8 +5,7 @@
 .env.*
 !.env.example
 README.md
-CLAUDE.md
-00_QUICKSTART_FOR_CLAUDE_CODE.md
+ARCHITECTURE.md
 docs/
 eval/
 docker-compose.yml

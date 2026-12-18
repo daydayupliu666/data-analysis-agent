@@ -1,11 +1,11 @@
-# 04_IMPLEMENTATION_PLAN — 全新项目从零开发清单（Milestone 0 ~ 6）与 GitHub 交付指南
+# 04_IMPLEMENTATION_PLAN — 开发实施计划与里程碑记录
 
-本文档面向**全新创建的空项目目录**（起始仅包含 `CLAUDE.md` 与 `docs/*.md`），将项目拆分为 **7 个原子化里程碑**。请按顺序逐个交给 Claude Code 执行，每完成一个里程碑先跑验收命令确认全绿，再 `git commit` 进入下一步。
+本文档记录了项目从零到一的完整开发过程，按 7 个里程碑逐步推进，每个里程碑包含目标产出、关键设计决策与验收标准。
 
-## Milestone 0：全新仓库脚手架、依赖安装、SQLite Schema 与 2,912 行示例数据
+## Milestone 0：项目脚手架、依赖安装、SQLite Schema 与示例数据
 
 ### 目标产出
-- 从零创建 `CLAUDE.md` 定义的完整目录骨架（含 `__init__.py`、`data/`、`artifacts/charts/`、`eval/results/`）。
+- 创建完整目录骨架（含 `__init__.py`、`data/`、`artifacts/charts/`、`eval/results/`）。
 - 创建 `.gitignore`（忽略 `.env`、`data/uploads/`、`data/*.db`、`artifacts/`、`chroma_data/`、`node_modules/`、`__pycache__/`、`.pytest_cache/`）。
 - 按 `docs/02_ARCHITECTURE_AND_CONTRACTS.md` 创建 `.env.example` 与初始 `.env`（默认 `LLM_MODE=mock`）。
 - 创建 `backend/requirements.txt` 与 `backend/pyproject.toml`（配置 `[tool.pytest.ini_options]`：`pythonpath = ["."]`、`asyncio_mode = "auto"`、`testpaths = ["tests"]`），并安装后端依赖。
@@ -21,8 +21,10 @@ python scripts/generate_sample_data.py
 python -c "import pandas as pd; df = pd.read_csv('data/sample_ecommerce_sales_2912.csv'); assert len(df) == 2912; print('CSV OK:', df.shape)"
 ```
 
-### 给 Claude Code 的指令模板
-> 当前是一个全新空项目目录，请先完整阅读 `CLAUDE.md` 与 `docs/` 下的 4 份文档，然后仅执行 `docs/04_IMPLEMENTATION_PLAN.md` 中的 **Milestone 0**：从零搭建目录结构、依赖清单、`.env.example`/`.env`、配置与 SQLite 初始化、Pydantic 契约及 2,912 行示例 CSV 生成器。完成后运行依赖与 CSV 验收命令确认全部通过。
+### 关键设计决策
+- 选择 SQLite 而非 PostgreSQL 以保持零外部依赖、离线可运行。
+- Pydantic v2 契约先行：所有模块间数据传递通过强类型模型校验。
+- 固定种子 42 生成 2,912 行仿真数据，确保评测可复现。
 
 ---
 
@@ -44,8 +46,10 @@ python -c "import pandas as pd; df = pd.read_csv('data/sample_ecommerce_sales_29
 cd backend; python -m pytest tests/unit/test_tools.py -v
 ```
 
-### 给 Claude Code 的指令模板
-> 继续执行 **Milestone 1**：实现 `ToolRegistry`（含 ThreadPool 卸载与 `ToolOutcome` 参数自愈）及 5 大核心工具（注意 Windows 兼容与 Matplotlib 中文字体回退），编写并跑通 `tests/unit/test_tools.py`。
+### 关键设计决策
+- 工具注册表采用装饰器模式，自动从 Pydantic 参数模型导出 JSON Schema，避免手动维护两套定义。
+- 计算器工具使用 `decimal.Decimal` 而非浮点数，避免金融计算精度问题。
+- Matplotlib 使用 `Agg` 后端 + 中文字体回退列表，支持 Windows 与 Linux Docker 双环境。
 
 ---
 
@@ -53,7 +57,7 @@ cd backend; python -m pytest tests/unit/test_tools.py -v
 
 ### 目标产出
 - 实现 `backend/app/guardrails/sql_guard.py`（多层只读 SQL 拦截 + `mode=ro` URI 兼容 Windows 路径）。
-- 实现 `backend/app/guardrails/python_sandbox.py`（AST 静态检查 + 受限命名空间 + 跨平台超时控制，禁止 `signal.SIGALRM`）。
+- 实现 `backend/app/guardrails/python_sandbox.py`（AST 静态检查 + 受限命名空间 + 跨平台超时控制）。
 - 实现 `backend/app/guardrails/path_guard.py`（`pathlib.Path.resolve()` 白名单校验防 `../` 穿越）。
 - 实现 `backend/app/guardrails/hitl.py`（异步 `asyncio.Event` 挂起与审批恢复管理器）。
 - 实现 `backend/app/guardrails/circuit_breaker.py`（指数退避最多 3 次重试 + 连续失败熔断器）。
@@ -65,8 +69,10 @@ cd backend; python -m pytest tests/unit/test_tools.py -v
 cd backend; python -m pytest tests/guardrails/test_security.py -v
 ```
 
-### 给 Claude Code 的指令模板
-> 继续执行 **Milestone 2**：实现全部安全护栏、HITL 挂起恢复与重试熔断中间件并接入 `ToolRegistry`（严禁使用 `signal.SIGALRM`），编写并跑通 `tests/guardrails/test_security.py`。
+### 关键设计决策
+- 不使用 `signal.SIGALRM`（Windows 不支持），改用 `asyncio.wait_for()` + `ThreadPoolExecutor` 实现跨平台超时。
+- SQL 护栏采用正则 + 物理只读连接双层防护，而非仅依赖一层。
+- HITL 使用 `asyncio.Event` 而非轮询，避免无谓的 CPU 消耗。
 
 ---
 
@@ -84,8 +90,9 @@ cd backend; python -m pytest tests/guardrails/test_security.py -v
 cd backend; python -m pytest tests/unit/test_memory.py -v
 ```
 
-### 给 Claude Code 的指令模板
-> 继续执行 **Milestone 3**：实现 `Repository` 持久化层与三层记忆模块（确保 ChromaDB 双写 SQLite 副本与故障降级逻辑可测），编写并跑通 `tests/unit/test_memory.py`。
+### 关键设计决策
+- ChromaDB 双写 SQLite 副本：向量库不可用时自动降级，保证系统核心功能不中断。
+- 短期记忆超阈值自动摘要压缩：通过 LLM 对历史对话做摘要，同时推送 `context_compressed` SSE 事件，使前端可观测压缩节省的 Token 量。
 
 ---
 
@@ -104,17 +111,19 @@ cd backend; python -m pytest tests/unit/test_memory.py -v
 cd backend; $env:LLM_MODE="mock"; python -m pytest tests/unit/ -v
 ```
 
-### 给 Claude Code 的指令模板
-> 继续执行 **Milestone 4**：实现 `LLMClient`（含 Mock 模式）、`ComplexityRouter`、ReAct、Plan-and-Execute（含 Replan）与 `AgentEngine`，确保最终输出通过 `AnalysisReport` 强契约校验，跑通全部 `tests/unit/` 测试。
+### 关键设计决策
+- `ComplexityRouter` 输出 `RouteDecision` 包含命中规则列表，确保路由决策可解释、可调试。
+- `AnalysisReport` 将文字结论与本地计算证据（证据 ID 引用）强制分离：报告中的数字必须来自工具实际计算结果，防止 LLM 幻觉。
+- MockLLMClient 提供确定性回放：给定相同的输入上下文，返回相同的输出，确保离线测试可复现。
 
 ---
 
-## Milestone 5：FastAPI 异步接口与 React/TS 可视化工作台（从零初始化前端）
+## Milestone 5：FastAPI 异步接口与 React/TS 可视化工作台
 
 ### 目标产出
 - 后端 `backend/app/main.py` 与 `backend/app/api/` 实现全部接口与 CORS 配置，并编写 `backend/tests/integration/test_api_sse.py`。
-- 从零初始化 `frontend/`（React 18 + TypeScript + Vite + TailwindCSS），在 `vite.config.ts` 配置 `/api` 代理至 `http://127.0.0.1:8000`：
-  - CSV 拖拽上传 + “一键加载 2,912 行示例数据”按钮、数据画像卡片、工具列表抽屉
+- 初始化 `frontend/`（React 18 + TypeScript + Vite + TailwindCSS），在 `vite.config.ts` 配置 `/api` 代理至 `http://127.0.0.1:8000`：
+  - CSV 拖拽上传 + "一键加载 2,912 行示例数据"按钮、数据画像卡片、工具列表抽屉
   - 多轮对话窗口 + 快捷提问按钮
   - SSE 实时推理时间轴（路由决策、执行计划、Thought/Action/Observation 折叠面板）
   - HITL 人工审批交互卡片（批准/拒绝）
@@ -127,12 +136,14 @@ cd backend; $env:LLM_MODE="mock"; python -m pytest -v
 cd ../frontend; npm install; npm run build
 ```
 
-### 给 Claude Code 的指令模板
-> 继续执行 **Milestone 5**：完成 FastAPI 全部接口与 SSE 集成测试，并从零初始化 `frontend/`（React 18 + TypeScript + Vite + TailwindCSS，配置 `/api` 代理）实现完整工作台界面，最后跑通后端全量 `pytest` 与前端 `npm run build`。
+### 关键设计决策
+- 后端与前端的 TypeScript 类型严格对齐 Pydantic 契约，减少接口集成错误。
+- SSE 实现通过 `asyncio.Queue` 驱动事件生成器，AgentEngine 作为生产者、FastAPI StreamingResponse 作为消费者。
+- 前端使用 Vite 开发代理避免 CORS 问题，生产环境由 Nginx 统一反向代理。
 
 ---
 
-## Milestone 6：24 条评测与消融脚本、Docker Compose 与 GitHub 展示收尾
+## Milestone 6：24 条评测与消融脚本、Docker Compose 与项目收尾
 
 ### 目标产出
 - 编写 `eval/benchmark_24.json`（24 条完整评测用例）与 `eval/run_eval.py`（支持 `--llm-mode mock|openai` 与消融开关）。
@@ -155,14 +166,16 @@ python eval/run_eval.py --llm-mode mock
 docker compose up --build -d
 ```
 
-### 给 Claude Code 的指令模板
-> 继续执行 **Milestone 6**：补齐 `eval/benchmark_24.json`、`eval/run_eval.py`、`scripts/run_smoke_2912.py`、Docker Compose（注意 Nginx 关闭 SSE 缓冲、后端镜像安装中文字体）与专业版 `README.md`，逐条执行验收命令确保全绿。
+### 关键设计决策
+- 评测脚本支持消融对比：双模式 vs 固定 ReAct、完整 vs 精简工具描述、开启 vs 关闭短期记忆压缩，共 6 组。
+- Nginx 配置 `proxy_buffering off` 确保 SSE 事件逐条实时透传，不因缓冲导致前端接收延迟。
+- 后端 Dockerfile 安装 Noto CJK + 文泉驿中文字体，确保 Docker 环境图表中文正常渲染。
 
 ---
 
-## GitHub 简历展示上线检查清单
+## 项目交付检查清单
 
-1. **绝不泄露密钥**：确认 `git status` 中不包含 `.env`、数据库文件与本地缓存；仓库仅提交 `.env.example`。
-2. **补齐真实运行截图**：本地启动后截 3 张高清图放到 `docs/images/` 并嵌入 `README.md`（主界面与推理时间轴、结构化报告与图表、安全拦截或 HITL 审批卡片）。
-3. **补齐真实评测结果**：在 `.env` 配置真实 Qwen-Max API Key 后运行 `python eval/run_eval.py --llm-mode openai`，将真实生成的消融对比结果写入 `README.md`。
-4. **规范 Git 提交节奏**：每个 Milestone 单独提交一条规范 Commit（如 `feat(tools): implement ToolRegistry and 5 data analysis tools`），向面试官清晰呈现工程演进过程。
+1. **密钥安全**：确认 `git status` 中不包含 `.env`、数据库文件与本地缓存；仓库仅提交 `.env.example`。
+2. **运行截图**：本地启动后截 3 张高清图放到 `docs/images/` 并嵌入 `README.md`（主界面与推理时间轴、结构化报告与图表、安全拦截或 HITL 审批卡片）。
+3. **真实评测结果**：在 `.env` 配置真实 Qwen-Max API Key 后运行 `python eval/run_eval.py --llm-mode openai`，将消融对比结果写入 `README.md`。
+4. **规范 Git 提交**：每个里程碑单独提交，向团队清晰呈现工程演进过程。
